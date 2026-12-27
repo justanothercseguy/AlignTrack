@@ -20,7 +20,8 @@ export const listAppointments = async (req: AuthRequest, res: Response, next: Ne
 
     const appointments = await Appointment.find(filter)
       .sort(sort === '-date' ? { date: -1, time: -1 } : { date: 1, time: 1 })
-      .populate('issuesToDiscuss');
+      // Linked ids come from the client, so only load entries this user owns
+      .populate({ path: 'issuesToDiscuss', match: { userId } });
 
     sendSuccess(res, appointments);
   } catch (error) {
@@ -33,7 +34,8 @@ export const getAppointment = async (req: AuthRequest, res: Response, next: Next
     const userId = req.user?.id;
     const { id } = req.params;
 
-    const appointment = await Appointment.findOne({ _id: id, userId }).populate('issuesToDiscuss');
+    const appointment = await Appointment.findOne({ _id: id, userId })// Linked ids come from the client, so only load entries this user owns
+      .populate({ path: 'issuesToDiscuss', match: { userId } });
     if (!appointment) {
       throw new NotFoundError('Appointment not found');
     }

@@ -76,6 +76,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     localStorage.removeItem('aligntrack_token');
+    localStorage.removeItem('aligntrack_active_session');
+    sessionStorage.removeItem('aligntrack_shown_notifs');
     setToken(null);
     setUser(null);
   };

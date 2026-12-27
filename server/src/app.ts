@@ -68,6 +68,12 @@ app.get('/api/db-status', (req, res) => {
   res.json({ isConnected: mongoose.connection.readyState === 1 });
 });
 
+// Responses are personal: browsers and proxies must not keep copies of them
+app.use((req, res, next) => {
+  res.setHeader('Cache-Control', 'private, no-store');
+  next();
+});
+
 // Routes (supports both /api/xxx and /xxx)
 app.use('/api/auth', authRoutes);
 app.use('/auth', authRoutes);

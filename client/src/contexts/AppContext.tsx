@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AlignerSet, WearSession, DailyWearSummary } from '../types';
 import { getActiveWearSessionApi, getDailyWearSummaryApi, startWearSessionApi, stopWearSessionApi } from '../api/wearSessions';
 import { updateWearTimeSettingsApi } from '../api/settings';
@@ -22,6 +22,32 @@ interface AppContextType {
   refreshAll: () => Promise<void>;
 }
 
+const ACTIVE_SESSION_KEY = 'aligntrack_active_session';
+
+const cacheActiveSession = (userId: string, session: WearSession) => {
+  localStorage.setItem(
+    ACTIVE_SESSION_KEY,
+    JSON.stringify({
+      userId,
+      _id: session._id,
+      startTime: session.startTime,
+      alignerSetId: session.alignerSetId,
+    })
+  );
+};
+
+// Several people may use the same device, so a cached timer only counts for the user who started it
+const readCachedSession = (userId: string): { _id?: string; startTime: string } | null => {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ACTIVE_SESSION_KEY) || 'null');
+    if (parsed?.userId === userId) return parsed;
+  } catch {
+    // Unreadable cache is discarded below
+  }
+  localStorage.removeItem(ACTIVE_SESSION_KEY);
+  return null;
+};
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -35,6 +61,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isStartingSession, setIsStartingSession] = useState<boolean>(false);
   const [isStoppingSession, setIsStoppingSession] = useState<boolean>(false);
 
+  const currentUserId = useRef<string | undefined>(user?.id);
+  currentUserId.current = user?.id;
+
   const refreshAll = useCallback(async () => {
     if (!user) return;
     try {
@@ -45,41 +74,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         listNotificationsApi({ unreadOnly: true }),
       ]);
 
+      // The user logged out or switched accounts while this was loading
+      if (currentUserId.current !== user.id) return;
+
       if (activeRes) {
         setActiveSession(activeRes);
-        localStorage.setItem(
-          'aligntrack_active_session',
-          JSON.stringify({
-            _id: activeRes._id,
-            startTime: activeRes.startTime,
-            alignerSetId: activeRes.alignerSetId,
-          })
-        );
+        if (user) cacheActiveSession(user.id, activeRes);
       } else {
         // Fallback: check if an active session was cached locally in case server restarted
-        const saved = localStorage.getItem('aligntrack_active_session');
-        if (saved) {
-          try {
-            const parsed = JSON.parse(saved);
-            const diffHours = (new Date().getTime() - new Date(parsed.startTime).getTime()) / (1000 * 60 * 60);
-            if (diffHours < 24) {
-              setActiveSession({
-                _id: parsed._id || 'temp-local',
-                userId: user.id,
-                startTime: parsed.startTime,
-                timezone: user.timezone || 'Asia/Kolkata',
-                source: 'timer',
-                isActive: true,
-              } as WearSession);
-            } else {
-              localStorage.removeItem('aligntrack_active_session');
-              setActiveSession(null);
-            }
-          } catch {
-            localStorage.removeItem('aligntrack_active_session');
-            setActiveSession(null);
-          }
+        const cached = readCachedSession(user.id);
+        const isRecent =
+          cached && Date.now() - new Date(cached.startTime).getTime() < 24 * 60 * 60 * 1000;
+        if (cached && isRecent) {
+          setActiveSession({
+            _id: cached._id || 'temp-local',
+            userId: user.id,
+            startTime: cached.startTime,
+            timezone: user.timezone || 'Asia/Kolkata',
+            source: 'timer',
+            isActive: true,
+          } as WearSession);
         } else {
+          localStorage.removeItem(ACTIVE_SESSION_KEY);
           setActiveSession(null);
         }
       }
@@ -112,14 +128,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      const effectiveStart = activeRes?.startTime || (() => {
-        try {
-          const s = localStorage.getItem('aligntrack_active_session');
-          return s ? JSON.parse(s).startTime : null;
-        } catch {
-          return null;
-        }
-      })();
+      const effectiveStart = activeRes?.startTime || readCachedSession(user.id)?.startTime;
 
       if (effectiveStart) {
         const mins = Math.max(0, Math.round((new Date().getTime() - new Date(effectiveStart).getTime()) / 60000));
@@ -131,6 +140,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       console.error('Error refreshing app state:', err);
     }
   }, [user]);
+
+  // Never show one user's data to the next person who logs in on this device
+  useEffect(() => {
+    setActiveSession(null);
+    setDailySummary(null);
+    setCurrentSet(null);
+    setUnreadCount(0);
+    setLiveElapsedMinutes(0);
+  }, [user?.id]);
 
   // Initial load
   useEffect(() => {
@@ -164,14 +182,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const startTimeIso = safeStartTime || new Date().toISOString();
       const newSession = await startWearSessionApi({ startTime: startTimeIso });
       setActiveSession(newSession);
-      localStorage.setItem(
-        'aligntrack_active_session',
-        JSON.stringify({
-          _id: newSession._id,
-          startTime: newSession.startTime,
-          alignerSetId: newSession.alignerSetId,
-        })
-      );
+      if (user) cacheActiveSession(user.id, newSession);
       toast.success('Wear entry started! Keep smiling ✨');
       await refreshAll();
     } catch (err: any) {
@@ -191,7 +202,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         endTime: safeEndTime,
         startTime: effectiveStart,
       });
-      localStorage.removeItem('aligntrack_active_session');
+      localStorage.removeItem(ACTIVE_SESSION_KEY);
       setActiveSession(null);
       setDailySummary(res.dailySummary);
       setSummaryFetchedAt(Date.now());

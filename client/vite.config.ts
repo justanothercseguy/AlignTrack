@@ -7,16 +7,21 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'icons/icon-192.svg', 'icons/icon-512.svg'],
+      includeAssets: ['icons/icon-192.svg', 'icons/icon-512.svg', 'icons/apple-touch-icon.png'],
       manifest: {
+        id: '/',
         name: 'AlignTrack',
         short_name: 'AlignTrack',
         description: 'Personal Invisalign Treatment Tracker',
         start_url: '/',
+        scope: '/',
         display: 'standalone',
         background_color: '#F8F7FF',
         theme_color: '#9B8AFB',
         icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           { src: '/icons/icon-192.svg', sizes: '192x192', type: 'image/svg+xml' },
           { src: '/icons/icon-512.svg', sizes: '512x512', type: 'image/svg+xml' }
         ]
