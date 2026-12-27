@@ -5,6 +5,7 @@ import { updateWearTimeSettingsApi } from '../api/settings';
 import { listAlignerSetsApi } from '../api/alignerSets';
 import { listNotificationsApi } from '../api/notifications';
 import { useAuth } from './AuthContext';
+import { syncPush } from '../utils/push';
 import toast from 'react-hot-toast';
 
 interface AppContextType {
@@ -105,29 +106,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCurrentSet(setsRes.length > 0 ? setsRes[0] : null);
       setUnreadCount(notifsRes.unreadCount || 0);
 
-      // Automatically fire native device notifications for any new unread alerts
-      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-        const shownKey = 'aligntrack_shown_notifs';
-        const shownIds = new Set<string>(JSON.parse(sessionStorage.getItem(shownKey) || '[]'));
-
-        if (notifsRes?.notifications && Array.isArray(notifsRes.notifications)) {
-          for (const item of notifsRes.notifications) {
-            if (!item.isRead && !shownIds.has(item._id)) {
-              try {
-                new window.Notification(item.title, {
-                  body: item.message,
-                  icon: '/icons/icon-192.svg',
-                });
-                shownIds.add(item._id);
-              } catch (e) {
-                console.warn('Auto notification trigger error:', e);
-              }
-            }
-          }
-          sessionStorage.setItem(shownKey, JSON.stringify(Array.from(shownIds)));
-        }
-      }
-
       const effectiveStart = activeRes?.startTime || readCachedSession(user.id)?.startTime;
 
       if (effectiveStart) {
@@ -148,6 +126,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentSet(null);
     setUnreadCount(0);
     setLiveElapsedMinutes(0);
+  }, [user?.id]);
+
+  // Keep phone notifications linked to whoever is logged in on this device
+  useEffect(() => {
+    if (user?.id) {
+      syncPush().catch((err) => console.warn('Could not refresh notifications:', err));
+    }
   }, [user?.id]);
 
   // Initial load

@@ -26,6 +26,22 @@ export const registerPushSubscriptionApi = async (data: { subscription: any; use
   return res.data.data;
 };
 
+export const removePushSubscriptionApi = async (endpoint: string, token?: string | null) => {
+  await client.delete('/notifications/push-subscription', {
+    data: { endpoint },
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+};
+
+export const getPushPublicKeyApi = async (): Promise<string | null> => {
+  const res = await client.get('/notifications/push-public-key');
+  return res.data.data.publicKey;
+};
+
+export const sendTestPushApi = async () => {
+  await client.post('/notifications/push-test');
+};
+
 export const getPushStatusApi = async (): Promise<{ supported: boolean; hasSubscription: boolean }> => {
   const res = await client.get('/notifications/push-status');
   return res.data.data;

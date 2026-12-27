@@ -90,7 +90,8 @@ export const matchesQuery = (item: any, query: any): boolean => {
       continue;
     }
 
-    const itemVal = item[key];
+    // Supports nested keys such as 'subscription.endpoint'
+    const itemVal = key.split('.').reduce((value, part) => value?.[part], item);
 
     // Handle operator objects: $gte, $lte, $regex, $ne
     if (typeof value === 'object' && value !== null) {
@@ -332,7 +333,9 @@ export class LocalCollectionModel {
     const existing = await this.findOne(query);
     if (!existing) {
       if (options.upsert) {
-        const data = update.$set ? { ...query, ...update.$set } : { ...query, ...update };
+        // Nested query keys are filters, not fields to store
+        const fields = Object.fromEntries(Object.entries(query).filter(([key]) => !key.includes('.')));
+        const data = update.$set ? { ...fields, ...update.$set } : { ...fields, ...update };
         return this.create(data);
       }
       return null;

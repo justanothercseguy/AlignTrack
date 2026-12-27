@@ -4,18 +4,33 @@ import User from '../models/User';
 import AlignerSet from '../models/AlignerSet';
 import Appointment from '../models/Appointment';
 import Notification from '../models/Notification';
-import { todayInTimezone } from '../utils/timezone';
+import { timeInTimezone, todayInTimezone } from '../utils/timezone';
 import { sendPushNotification } from './pushNotification';
+
+// Scheduled wake-ups can land anywhere within an hour (8:30-9:29 AM in India for the 9:00 AM default),
+// so a reminder may go out slightly early instead of waiting for the next wake-up.
+const EARLY_MINUTES = 30;
+
+const isReminderTime = (preferredTime?: string, timezone?: string): boolean => {
+  const toMinutes = (time: string): number => {
+    const [hours, minutes] = time.split(':').map(Number);
+    return hours * 60 + minutes;
+  };
+  return toMinutes(timeInTimezone(new Date(), timezone)) >= toMinutes(preferredTime || '09:00') - EARLY_MINUTES;
+};
 
 /**
  * Checks for upcoming appointment and aligner change reminders across all active users.
  */
-export const checkAndScheduleReminders = async (): Promise<void> => {
+const runReminderCheck = async (): Promise<void> => {
   try {
     const users = await User.find({});
 
     for (const user of users) {
       const userId = user._id.toString();
+      // Wait for the user's preferred time so phones don't buzz at midnight
+      if (!isReminderTime(user.notificationPreferences?.appointmentReminderTime, user.timezone)) continue;
+
       const todayStr = todayInTimezone(user.timezone);
       const today = parseISO(todayStr);
 
@@ -31,7 +46,7 @@ export const checkAndScheduleReminders = async (): Promise<void> => {
 
         // 1 day before reminder
         if (daysUntil === 1 && appt.reminderConfig?.oneDayBefore) {
-          const dedupKey = `appt_${appt._id}_1day`;
+          const dedupKey = `appt_${appt._id}_${appt.date}_1day`;
           const existing = await Notification.findOne({ userId, deduplicationKey: dedupKey });
 
           if (!existing) {
@@ -57,7 +72,7 @@ export const checkAndScheduleReminders = async (): Promise<void> => {
 
         // Day of reminder
         if (daysUntil === 0 && appt.reminderConfig?.dayOf) {
-          const dedupKey = `appt_${appt._id}_dayof`;
+          const dedupKey = `appt_${appt._id}_${appt.date}_dayof`;
           const existing = await Notification.findOne({ userId, deduplicationKey: dedupKey });
 
           if (!existing) {
@@ -94,7 +109,7 @@ export const checkAndScheduleReminders = async (): Promise<void> => {
           (daysUntil === 2 && userPrefs?.alignerReminder2DaysBefore) ||
           (daysUntil === 3 && userPrefs?.alignerReminder3DaysBefore);
         if (wantsAdvanceReminder) {
-          const dedupKey = `aligner_${currentSet._id}_${daysUntil}day`;
+          const dedupKey = `aligner_${currentSet._id}_${currentSet.plannedChangeDate}_${daysUntil}day`;
           const when = daysUntil === 1 ? 'tomorrow' : `in ${daysUntil} days`;
           const existing = await Notification.findOne({ userId, deduplicationKey: dedupKey });
 
@@ -121,7 +136,7 @@ export const checkAndScheduleReminders = async (): Promise<void> => {
 
         // On planned change date
         if (daysUntil === 0 && userPrefs?.alignerReminderOnDay) {
-          const dedupKey = `aligner_${currentSet._id}_dayof`;
+          const dedupKey = `aligner_${currentSet._id}_${currentSet.plannedChangeDate}_dayof`;
           const existing = await Notification.findOne({ userId, deduplicationKey: dedupKey });
 
           if (!existing) {
@@ -174,7 +189,23 @@ export const checkAndScheduleReminders = async (): Promise<void> => {
     }
   } catch (error) {
     console.error('Error during reminder scheduler execution:', error);
+    throw error;
   }
+};
+
+let currentRun: Promise<void> | null = null;
+
+/**
+ * Checks reminders once at a time. A wake-up call often lands during the check that runs at
+ * startup; joining that run prevents the same reminder from being sent twice.
+ */
+export const checkAndScheduleReminders = (): Promise<void> => {
+  if (!currentRun) {
+    currentRun = runReminderCheck().finally(() => {
+      currentRun = null;
+    });
+  }
+  return currentRun;
 };
 
 /**
@@ -188,7 +219,7 @@ export const initReminderScheduler = (): void => {
 
   // Run every hour at minute 0
   cron.schedule('0 * * * *', async () => {
-    await checkAndScheduleReminders();
+    await checkAndScheduleReminders().catch(() => undefined); // already logged
   });
 };
 

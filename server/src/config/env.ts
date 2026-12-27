@@ -14,6 +14,7 @@ export interface EnvConfig {
   VAPID_PUBLIC_KEY: string;
   VAPID_PRIVATE_KEY: string;
   VAPID_EMAIL: string;
+  CRON_SECRET: string;
   UPLOAD_DIR: string;
 }
 
@@ -35,6 +36,7 @@ export const env: EnvConfig = {
   VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY || '',
   VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY || '',
   VAPID_EMAIL: process.env.VAPID_EMAIL || 'mailto:admin@aligntrack.com',
+  CRON_SECRET: process.env.CRON_SECRET || '',
   UPLOAD_DIR: process.env.UPLOAD_DIR || 'uploads',
 };
 

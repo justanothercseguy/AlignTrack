@@ -19,6 +19,7 @@ import notificationRoutes from './routes/notifications';
 import calendarRoutes from './routes/calendar';
 import reportRoutes from './routes/reports';
 import settingsRoutes from './routes/settings';
+import cronRoutes from './routes/cron';
 
 const app = express();
 
@@ -104,6 +105,8 @@ app.use('/reports', reportRoutes);
 
 app.use('/api/settings', settingsRoutes);
 app.use('/settings', settingsRoutes);
+
+app.use('/api/cron', cronRoutes);
 
 // 404 handler
 app.use((req, res) => {

@@ -12,6 +12,8 @@ router.get('/', notificationController.listNotifications);
 router.put('/read-all', notificationController.markAllRead);
 router.post('/push-subscription', notificationController.registerPushSubscription);
 router.delete('/push-subscription', notificationController.removePushSubscription);
+router.get('/push-public-key', notificationController.getPushPublicKey);
+router.post('/push-test', notificationController.sendTestPush);
 router.get('/push-status', notificationController.getPushStatus);
 
 // Parameterized routes

@@ -9,13 +9,19 @@ import {
   markNotificationReadApi,
   markAllNotificationsReadApi,
   deleteNotificationApi,
-  getPushStatusApi,
-  registerPushSubscriptionApi,
+  sendTestPushApi,
 } from '../api/notifications';
+import {
+  disablePush,
+  enablePush,
+  isPushEnabled,
+  isPushSupported,
+  needsIosInstall,
+} from '../utils/push';
 import { NotificationItem } from '../types';
 import { formatDate } from '../utils/dates';
 import { useApp } from '../contexts/AppContext';
-import { Bell, CheckCheck, Trash2, CalendarCheck, Layers, AlertCircle, ArrowRight } from 'lucide-react';
+import { Bell, BellOff, CheckCheck, Trash2, CalendarCheck, Layers, AlertCircle, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
@@ -23,22 +29,16 @@ export const NotificationsPage: React.FC = () => {
   const { refreshAll } = useApp();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [pushStatus, setPushStatus] = useState<{ supported: boolean; hasSubscription: boolean }>({
-    supported: false,
-    hasSubscription: false,
-  });
+  const [isPushOn, setIsPushOn] = useState(false);
+  const [isPushBusy, setIsPushBusy] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const navigate = useNavigate();
 
   const fetchNotifs = async () => {
     try {
       setIsLoading(true);
-      const [data, push] = await Promise.all([
-        listNotificationsApi({ unreadOnly }),
-        getPushStatusApi(),
-      ]);
+      const data = await listNotificationsApi({ unreadOnly });
       setNotifications(data.notifications);
-      setPushStatus(push);
     } catch (err) {
       console.error('Error fetching notifications:', err);
     } finally {
@@ -49,6 +49,10 @@ export const NotificationsPage: React.FC = () => {
   useEffect(() => {
     fetchNotifs();
   }, [unreadOnly]);
+
+  useEffect(() => {
+    isPushEnabled().then(setIsPushOn).catch(() => setIsPushOn(false));
+  }, []);
 
   const handleMarkRead = async (id: string) => {
     try {
@@ -81,17 +85,52 @@ export const NotificationsPage: React.FC = () => {
     }
   };
 
-  const handleRequestPushPermission = async () => {
-    if (!('Notification' in window)) {
+  const handleEnablePush = async () => {
+    if (needsIosInstall()) {
+      toast.error('On iPhone, first tap Share, then Add to Home Screen, and open AlignTrack from there', {
+        duration: 7000,
+      });
+      return;
+    }
+    if (!isPushSupported()) {
       toast.error('This browser does not support notifications');
       return;
     }
 
-    const permission = await Notification.requestPermission();
-    if (permission === 'granted') {
-      toast.success('Automatic notifications enabled! 🔔');
-    } else {
-      toast.error('Notification permission was not granted');
+    try {
+      setIsPushBusy(true);
+      await enablePush();
+      setIsPushOn(true);
+      toast.success('Notifications are on for this device! 🔔');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || err.message || 'Could not turn on notifications');
+    } finally {
+      setIsPushBusy(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    try {
+      setIsPushBusy(true);
+      await disablePush();
+      toast.success('Notifications are off for this device');
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsPushOn(await isPushEnabled());
+      setIsPushBusy(false);
+    }
+  };
+
+  const handleTestPush = async () => {
+    try {
+      setIsPushBusy(true);
+      await sendTestPushApi();
+      toast.success('Test sent. It should arrive in a few seconds');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Could not send the test');
+    } finally {
+      setIsPushBusy(false);
     }
   };
 
@@ -118,10 +157,21 @@ export const NotificationsPage: React.FC = () => {
             Appointment reminders, aligner switch alerts, and schedule changes
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleRequestPushPermission}>
-            <Bell size={14} className="mr-1.5" /> Enable Browser Push
-          </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isPushOn ? (
+            <>
+              <Button variant="outline" size="sm" onClick={handleTestPush} disabled={isPushBusy}>
+                <Bell size={14} className="mr-1.5" /> Send Test
+              </Button>
+              <Button variant="ghost" size="sm" onClick={handleDisablePush} disabled={isPushBusy}>
+                <BellOff size={14} className="mr-1.5" /> Turn Off
+              </Button>
+            </>
+          ) : (
+            <Button variant="outline" size="sm" onClick={handleEnablePush} isLoading={isPushBusy}>
+              <Bell size={14} className="mr-1.5" /> Turn On Notifications
+            </Button>
+          )}
           <Button variant="secondary" size="sm" onClick={handleMarkAllRead}>
             <CheckCheck size={14} className="mr-1.5" /> Mark All Read
           </Button>

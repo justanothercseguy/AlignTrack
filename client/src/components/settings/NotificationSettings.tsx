@@ -70,7 +70,7 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({
       <div className="mb-4">
         <h3 className="font-bold text-base text-[#292747]">Notification & Reminder Preferences</h3>
         <p className="text-xs text-[#8885A5]">
-          Manage in-app alerts, browser pushes, and reminder scheduling.
+          Choose which reminders you get. Turn on phone notifications from the Notifications page.
         </p>
       </div>
 
@@ -101,7 +101,7 @@ export const NotificationSettings: React.FC<NotificationSettingsProps> = ({
             </label>
             <div className="pt-2 max-w-xs">
               <Input
-                label="Preferred Reminder Time (Local)"
+                label="Reminder Time (all reminders)"
                 type="time"
                 value={apptTime}
                 onChange={(e) => setApptTime(e.target.value)}

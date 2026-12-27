@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { User } from '../types';
+import { removePushOnLogout } from '../utils/push';
 import { getMeApi, loginApi, registerApi } from '../api/auth';
 
 interface AuthContextType {
@@ -75,9 +76,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    removePushOnLogout(localStorage.getItem('aligntrack_token'));
     localStorage.removeItem('aligntrack_token');
     localStorage.removeItem('aligntrack_active_session');
-    sessionStorage.removeItem('aligntrack_shown_notifs');
     setToken(null);
     setUser(null);
   };
